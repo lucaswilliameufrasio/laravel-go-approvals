@@ -67,7 +67,7 @@ func reconcile(ctx context.Context) (failure error) {
 	if err != nil || !pending {
 		return err
 	}
-	lock := cache.Lock(ctx, "gate.approval.reconcile", 2*time.Minute)
+	lock := cache.Lock("gate.approval.reconcile", 2*time.Minute)
 	acquired, err := lock.Acquire(ctx)
 	if err != nil || !acquired {
 		return err

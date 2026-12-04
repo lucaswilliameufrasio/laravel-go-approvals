@@ -32,6 +32,7 @@ Gate is a Laravel for Go application with an Inertia + Svelte + TypeScript front
 Load the relevant skill under `.agents/skills/` when working on these areas:
 
 - `writing-laravel-go-apps` — Locating version-matched framework docs, application structure, resource handlers, action functions, and Go style.
+- `upgrading-laravel-go` — Updating the framework and applying its version-specific upgrade guide.
 - `database-and-models` — Models, queries, relationships, forward-only migrations, schema builder, and factories.
 - `validation-and-input` — Typed request bodies (`r.Validate`), query structs (`r.Query`), `validation.For` rules, and custom rules.
 - `auth-and-authorization` — Session/request authentication, `models.CurrentUser`, `auth.Ability` policies, and permission checks.

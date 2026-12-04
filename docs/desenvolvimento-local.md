@@ -1,6 +1,6 @@
 # Desenvolvimento local
 
-O Gate usa [Laravel Go v0.1.1](https://pkg.go.dev/go.laravel.com@v0.1.1),
+O Gate usa [Laravel Go v0.2.0](https://pkg.go.dev/go.laravel.com@v0.2.0),
 SQLite e Svelte com Inertia. O [`mise.toml`](../mise.toml) fixa Go 1.27.4,
 Node.js 26.14.0, Python 3.14.10 e k6 2.4.0. Os workflows usam Ubuntu 26.04.
 
