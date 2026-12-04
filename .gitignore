@@ -1,0 +1,14 @@
+/app
+/node_modules
+/.vite
+/public/build
+/public/hot
+/bootstrap/ssr
+.env
+.env.*
+!.env.example
+/target/
+/database/*.sqlite*
+/storage/*.sqlite*
+/storage/framework/air
+/storage/framework/air-queue
