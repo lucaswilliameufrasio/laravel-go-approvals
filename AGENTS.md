@@ -4,10 +4,13 @@ Gate is a Laravel for Go application with an Inertia + Svelte + TypeScript front
 
 ## Project Layout
 
-- `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
-- `bootstrap/web.go` — HTTP handlers.
-- `bootstrap/approvals.go` — Models, migrations, seed, and durable approval decisions.
-- `bootstrap/deployment.go`, `bootstrap/nats_queue.go` — Workflow and optional queue wakeup.
+- `bootstrap/app.go` — Application options (`bootstrap.Options()`): framework wiring, middleware, routes, and the feature lists.
+- `internal/identity/` — `User`, login/logout, demo seeder, and users migration.
+- `internal/approvals/` — Approval model, inputs, durable decisions, HTTP handlers, and approval migrations.
+- `internal/deployments/` — Deployment workflow, durable relay/reconciliation, command, and deployment migrations.
+- `internal/proof/` — Proof control job, command, and proof migration.
+- `internal/platform/queue/` — Optional NATS queue wakeup driver.
+- `database/migrations/` — Aggregated `migrations.All` list for the Go framework.
 - `resources/js/pages/` — Svelte pages.
 - `scripts/` — Real-process integration and performance verification.
 
@@ -16,7 +19,7 @@ Gate is a Laravel for Go application with an Inertia + Svelte + TypeScript front
 - Run local gates: `mise run check`, `mise run integration`, and `mise run perf`
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`
-- Format Go: `gofmt -w main.go bootstrap/*.go resources/*.go`
+- Format Go: `gofmt -w $(find . -name '*.go' -not -path './node_modules/*' -not -path './target/*')`
 - Typecheck and build frontend: `npm run check` and `npm run build`
 
 ## Conventions

@@ -1,4 +1,4 @@
-package bootstrap
+package deployments
 
 import (
 	"context"
@@ -11,58 +11,15 @@ import (
 	"go.laravel.com/workflow"
 )
 
-const workflowName = "gate.deployment.v1"
-
-type deployment struct {
-	ApprovalID int64 `json:"approval_id"`
-}
-
-func (deployment) WorkflowName() string { return workflowName }
-
-func (d deployment) Handle(run *workflow.Run) (string, error) {
-	id := d.ApprovalID
-	remaining, err := run.Step("load approval deadline", func(ctx context.Context) (int64, error) {
-		return db.SelectOne[int64](ctx, `SELECT CASE WHEN status = 'pending' THEN max(0, deadline - unixepoch()) ELSE 0 END
-			FROM approval_requests WHERE id = ?`, id)
-	})
-	if err != nil {
-		return "", err
-	}
-	if remaining > 0 {
-		if _, _, err := run.WaitWithin(decisionToken(id), time.Duration(remaining)*time.Second); err != nil {
-			return "", err
-		}
-	}
-	outcome, err := run.Step("read durable outcome", func(ctx context.Context) (string, error) {
-		return db.TransactionValue(ctx, func(ctx context.Context) (string, error) {
-			if err := expire(ctx, id); err != nil {
-				return "", err
-			}
-			status, err := db.SelectOne[string](ctx, `SELECT status FROM approval_requests WHERE id = ?`, id)
-			if status == "pending" {
-				return "", errors.New("approval has no durable outcome yet")
-			}
-			return status, err
-		})
-	})
-	if err != nil || outcome != "approved" {
-		return outcome, err
-	}
-	err = run.Do("persist simulated deployment", func(ctx context.Context) error {
-		_, err := db.Exec(ctx, `INSERT INTO simulated_deploys (approval_id, deployed_at)
-			VALUES (?, unixepoch()) ON CONFLICT (approval_id) DO NOTHING`, id)
-		return err
-	})
-	return outcome, err
-}
-
-func decisionToken(id int64) workflow.Token[struct{}] {
-	return workflow.Token[struct{}](fmt.Sprintf("gate.deployment.%d.decision", id))
-}
-
 const undelivered = `workflow_id IS NULL OR signal_pending = TRUE`
 
-func reconcile(ctx context.Context) (failure error) {
+type pendingApproval struct {
+	ID            int64   `json:"id"`
+	WorkflowID    *string `json:"workflow_id"`
+	SignalPending bool    `json:"signal_pending"`
+}
+
+func Reconcile(ctx context.Context) (failure error) {
 	pending, err := db.SelectOne[bool](ctx, `SELECT EXISTS (SELECT 1 FROM approval_requests WHERE `+undelivered+`)`)
 	if err != nil || !pending {
 		return err
@@ -79,8 +36,8 @@ func reconcile(ctx context.Context) (failure error) {
 		failure = errors.Join(failure, err)
 	}()
 
-	rows, err := db.Select[approval](ctx, `SELECT `+approvalColumns+` FROM approval_requests WHERE `+undelivered+`
-		ORDER BY id LIMIT 50`)
+	rows, err := db.Select[pendingApproval](ctx, `SELECT id, workflow_id, signal_pending FROM approval_requests
+		WHERE `+undelivered+` ORDER BY id LIMIT 50`)
 	if err != nil {
 		return err
 	}
@@ -138,7 +95,7 @@ func deliverSignal(ctx context.Context, id int64, runID string) (bool, error) {
 	return result == workflow.ResumeDelivered, nil
 }
 
-func resolveRun(ctx context.Context, row approval) (string, error) {
+func resolveRun(ctx context.Context, row pendingApproval) (string, error) {
 	if row.WorkflowID != nil {
 		return *row.WorkflowID, nil
 	}
@@ -147,7 +104,7 @@ func resolveRun(ctx context.Context, row approval) (string, error) {
 		WHERE workflow = ? AND json_extract(input, '$.approval_id') = ? ORDER BY created_at LIMIT 1`, workflowName, id)
 	if db.IsNotFound(err) {
 		started, startErr := workflow.ClaimToken(decisionToken(id)).
-			StartOnce(ctx, fmt.Sprintf("gate.deployment.%d", id), deployment{ApprovalID: id})
+			StartOnce(ctx, fmt.Sprintf("gate.deployment.%d", id), Deployment{ApprovalID: id})
 		runID, err = string(started.ID), startErr
 	}
 	return runID, err
