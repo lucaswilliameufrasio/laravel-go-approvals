@@ -13,7 +13,7 @@ set -eu
 npm ci
 npm run check
 npm run build
-test -z "$(gofmt -l *.go bootstrap/*.go resources/*.go)"
+test -z "$(find . -name '*.go' -not -path './node_modules/*' -not -path './target/*' -print0 | xargs -0 gofmt -l)"
 go vet -mod=readonly ./...
 go test -mod=readonly ./...
 mkdir -p target

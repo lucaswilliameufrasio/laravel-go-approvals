@@ -1,4 +1,4 @@
-package bootstrap
+package queue
 
 import (
 	"context"
@@ -9,14 +9,14 @@ import (
 	"github.com/nats-io/nats.go"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-	"go.laravel.com/queue"
+	laravelqueue "go.laravel.com/queue"
 )
 
-const natsQueueFallback = time.Second
+const fallback = time.Second
 
-// natsQueue keeps all jobs and leases in Laravel's database queue.
+// NATS keeps all jobs and leases in Laravel's database queue.
 // NATS messages only tell an idle worker to check its queues again.
-type natsQueue struct {
+type NATS struct {
 	database config.QueueConnection
 	url      string
 	subject  string
@@ -27,14 +27,18 @@ type natsQueue struct {
 	client    *nats.Conn
 }
 
-func (q *natsQueue) databaseDriver(ctx context.Context) *queue.DatabaseDriver {
+func New(database config.QueueConnection, url, subject string) *NATS {
+	return &NATS{database: database, url: url, subject: subject, wake: make(chan struct{}, 1)}
+}
+
+func (q *NATS) databaseDriver(ctx context.Context) *laravelqueue.DatabaseDriver {
 	if q.database.Connection != "" {
 		ctx = db.Connection(ctx, q.database.Connection)
 	}
-	return queue.NewDatabaseDriver(db.From(ctx), q.database.Table)
+	return laravelqueue.NewDatabaseDriver(db.From(ctx), q.database.Table)
 }
 
-func (q *natsQueue) connection() *nats.Conn {
+func (q *NATS) connection() *nats.Conn {
 	q.connect.Do(func() {
 		client, err := nats.Connect(
 			q.url, nats.Name("Gate queue wakeup"), nats.Timeout(250*time.Millisecond),
@@ -49,14 +53,14 @@ func (q *natsQueue) connection() *nats.Conn {
 	return q.client
 }
 
-func (q *natsQueue) notify() {
+func (q *NATS) notify() {
 	if client := q.connection(); client != nil {
 		// A failed or lost signal leaves the durable job available for the next poll.
 		_ = client.Publish(q.subject, nil)
 	}
 }
 
-func (q *natsQueue) Push(ctx context.Context, name string, payload []byte, delay time.Duration) error {
+func (q *NATS) Push(ctx context.Context, name string, payload []byte, delay time.Duration) error {
 	if err := q.databaseDriver(ctx).Push(ctx, name, payload, delay); err != nil {
 		return err
 	}
@@ -66,7 +70,7 @@ func (q *natsQueue) Push(ctx context.Context, name string, payload []byte, delay
 	return nil
 }
 
-func (q *natsQueue) PushBulk(ctx context.Context, name string, payloads [][]byte) error {
+func (q *NATS) PushBulk(ctx context.Context, name string, payloads [][]byte) error {
 	err := q.databaseDriver(ctx).PushBulk(ctx, name, payloads)
 	if len(payloads) > 0 {
 		q.notify()
@@ -74,7 +78,7 @@ func (q *natsQueue) PushBulk(ctx context.Context, name string, payloads [][]byte
 	return err
 }
 
-func (q *natsQueue) Reserve(ctx context.Context, names []string) (queue.Reserved, error) {
+func (q *NATS) Reserve(ctx context.Context, names []string) (laravelqueue.Reserved, error) {
 	q.subscribe.Do(func() {
 		if client := q.connection(); client != nil {
 			subscription, err := client.Subscribe(q.subject, func(_ *nats.Msg) {
@@ -96,7 +100,7 @@ func (q *natsQueue) Reserve(ctx context.Context, names []string) (queue.Reserved
 		return job, err
 	}
 
-	timer := time.NewTimer(natsQueueFallback)
+	timer := time.NewTimer(fallback)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -107,15 +111,15 @@ func (q *natsQueue) Reserve(ctx context.Context, names []string) (queue.Reserved
 	return driver.Reserve(ctx, names)
 }
 
-func (q *natsQueue) Clear(ctx context.Context, name string) (int64, error) {
+func (q *NATS) Clear(ctx context.Context, name string) (int64, error) {
 	return q.databaseDriver(ctx).Clear(ctx, name)
 }
 
-func (q *natsQueue) Sizes(ctx context.Context, name string) (queue.Sizes, error) {
+func (q *NATS) Sizes(ctx context.Context, name string) (laravelqueue.Sizes, error) {
 	return q.databaseDriver(ctx).Sizes(ctx, name)
 }
 
-func (q *natsQueue) Close() error {
+func (q *NATS) Close() error {
 	q.connect.Do(func() {})
 	if q.client != nil {
 		q.client.Close()
