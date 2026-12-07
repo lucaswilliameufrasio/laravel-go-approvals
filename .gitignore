@@ -10,5 +10,10 @@
 /target/
 /database/*.sqlite*
 /storage/*.sqlite*
+# Runtime storage
+/storage/app/private/
+/storage/app/public/
+/storage/framework/sessions/
+/storage/logs/
 /storage/framework/air
 /storage/framework/air-queue
